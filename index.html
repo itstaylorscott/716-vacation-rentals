@@ -111,6 +111,10 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;colo
     <label>On the water?<select id="wIn"><option value="no">No</option><option value="view">Lake view or access</option><option value="yes">Lakefront</option></select></label>
     <label>Rented to guests now?<select id="lIn"><option value="no">Not yet</option><option value="yes">Yes</option></select></label>
     <label class="w" id="revL" hidden>Booked in the last 12 months ($) <small>From your Airbnb or Vrbo earnings page, before fees</small><input id="rIn" type="number" inputmode="numeric" min="0" max="2000000" step="100" placeholder="e.g. 32000"></label>
+    <div class="w" id="lnkL" hidden><p class="kick" style="margin:4px 0 8px">Your listing links <small style="font-weight:400;text-transform:none">optional, any you have</small></p><div class="f2" style="margin-top:0">
+     <label class="w">Airbnb<input id="lkA" type="url" inputmode="url" autocomplete="off" placeholder="https://www.airbnb.com/rooms/..."></label>
+     <label class="w">Vrbo<input id="lkV" type="url" inputmode="url" autocomplete="off" placeholder="https://www.vrbo.com/..."></label>
+     <label class="w">Your own booking website<input id="lkD" type="url" inputmode="url" autocomplete="off" placeholder="https://..."></label></div></div>
    </div>
    <p class="note" style="margin-top:14px">Change anything above and the numbers update. Nothing you type here is sent anywhere until you choose to send it.</p>
   </div>
@@ -376,7 +380,10 @@ $('dsgL').innerHTML=DESIGN.map(d=>`<div class="tier"><h3>${esc(d.name)}</h3><div
 $('tiers').innerHTML=TIERS.map(t=>`<div class="tier${t.pick?' pick':''}">${t.pick?'<span class="badge">Most owners start here</span>':''}<h3>${esc(t.name)}</h3><div class="pr">${priceTxt(t)}</div><div class="eta">${esc(t.eta)}</div><ul>${t.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="btn${t.pick?'':' ghost'}" type="button" data-tier="${t.id}">${esc(t.cta)}</button></div>`).join('');
 
 /* ===== earnings ===== */
-let ST={addr:'',beds:3,t:'evl',w:'no',l:'no',rev:0};
+let ST={addr:'',beds:3,t:'evl',w:'no',l:'no',rev:0,lk:{a:'',v:'',d:''}};
+/* listing links: http(s) only, kept short */
+const cleanUrl=u=>{u=String(u||'').trim().slice(0,300);if(u&&!/^https?:\/\//i.test(u))u='https://'+u;try{const x=new URL(u);return/^https?:$/.test(x.protocol)&&x.hostname.includes('.')?x.href:''}catch(e){return''}};
+const LK=()=>ST.l==='yes'?(ST.lk||{}):{};
 const guess=a=>{for(const[k,re] of KEYS)if(re.test(a))return k;return null};
 const rangeFor=(t,b,w)=>{const M=MK[t];let lo,hi;if(M.beds){[lo,hi]=M.beds[b]}else{lo=M.lo*SIZE[b][0];hi=M.hi*SIZE[b][1]}const L=LAKE[w];return[lo*L[0],hi*L[1]]};
 let LAST='';
@@ -429,13 +436,14 @@ function render(){
  store.set('716own',ST);
 }
 function show(scroll){$('result').hidden=false;$('saveBand').hidden=false;render();if(scroll)$('result').scrollIntoView({behavior:'smooth',block:'start'})}
-const syncIn=()=>{$('bIn').value=ST.beds;$('tIn').value=ST.t;$('wIn').value=ST.w;$('lIn').value=ST.l;$('revL').hidden=ST.l!=='yes';if(ST.rev)$('rIn').value=ST.rev};
+const syncIn=()=>{$('bIn').value=ST.beds;$('tIn').value=ST.t;$('wIn').value=ST.w;$('lIn').value=ST.l;$('revL').hidden=$('lnkL').hidden=ST.l!=='yes';if(ST.rev)$('rIn').value=ST.rev;const k=ST.lk||{};$('lkA').value=k.a||'';$('lkV').value=k.v||'';$('lkD').value=k.d||''};
 $('check').addEventListener('submit',e=>{e.preventDefault();closeSug();const a=$('aIn').value.trim().slice(0,160);
  if(a.length<6){toast('Add your street address, town and state');$('aIn').focus();return}
  ST.addr=a;ST.beds=+$('bIn').value;const g=guess(a);if(g)ST.t=g;else toast('Pick the closest market below');syncIn();show(true);lookupRecords(a)});
 $('tIn').addEventListener('input',()=>{ST.t=$('tIn').value;render()});
 $('wIn').addEventListener('input',()=>{ST.w=$('wIn').value;render()});
-$('lIn').addEventListener('input',()=>{ST.l=$('lIn').value;$('revL').hidden=ST.l!=='yes';render()});
+$('lIn').addEventListener('input',()=>{ST.l=$('lIn').value;$('revL').hidden=$('lnkL').hidden=ST.l!=='yes';render()});
+[['lkA','a'],['lkV','v'],['lkD','d']].forEach(([id,k])=>$(id).addEventListener('change',()=>{const v=cleanUrl($(id).value);$(id).value=v;ST.lk=Object.assign({},ST.lk,{[k]:v});store.set('716own',ST)}));
 $('rIn').addEventListener('input',()=>{const v=parseFloat($('rIn').value);ST.rev=v>0&&v<2e6?v:0;render()});
 $('bIn').addEventListener('input',()=>{ST.beds=+$('bIn').value;if(!$('result').hidden)render()});
 
@@ -480,12 +488,12 @@ const ASKED={staging:'Virtual staging (quoted for your home)',consult:'Interior 
 /* field names are the request form's hidden fields; see owners-site/tally-field-map.md */
 function reqFields(tier,asked){const r=(ST.addr&&ST.rec)||{},est=ST.addr?LAST:'';
  return{tier,site_address:ST.addr,site_bedrooms:ST.addr?ST.beds:'',site_full_baths:r.baths,site_sqft:r.sqft,site_year_built:r.yr,site_property_type:r.type,parcel_id:r.pid,records_source:r.pid?(r.src||'NYS tax parcels')+(r.county?' ('+r.county+' County)':''):'',
-  site_listed:ST.l==='yes'?"Yes, it's live now":'',site_name:NAME,estimate:asked?('Asked for: '+asked+(est?'. '+est:'')):est,source:SRC}}
+  site_listed:ST.l==='yes'?"Yes, it's live now":'',site_airbnb:LK().a,site_vrbo:LK().v,site_direct:LK().d,site_name:NAME,estimate:asked?('Asked for: '+asked+(est?'. '+est:'')):est,source:SRC}}
 (()=>{const sc=document.createElement('script');sc.src='https://tally.so/widgets/embed.js';sc.async=true;document.head.appendChild(sc)})();
 function openTally(id,fields){const f={};for(const[k,v] of Object.entries(fields))if(v!==''&&v!=null)f[k]=String(v).slice(0,300);
  try{if(window.Tally&&Tally.openPopup){Tally.openPopup(id,{layout:'modal',width:640,overlay:true,hiddenFields:f});return}}catch(e){}
  const a=document.createElement('a');a.href='https://tally.so/r/'+id+'?'+new URLSearchParams(f);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
-$('snapB').addEventListener('click',()=>openTally(TALLY.snapshot,{address:ST.addr,bedrooms:ST.beds==5?'5+':ST.beds,market:MK[ST.t].n,water:ST.w,listed:ST.l,booked_12mo:ST.rev||'',estimate:LAST,source:SRC}));
+$('snapB').addEventListener('click',()=>openTally(TALLY.snapshot,{address:ST.addr,bedrooms:ST.beds==5?'5+':ST.beds,market:MK[ST.t].n,water:ST.w,listed:ST.l,booked_12mo:ST.rev||'',airbnb_link:LK().a,vrbo_link:LK().v,direct_link:LK().d,estimate:LAST,source:SRC}));
 
 /* snapshot file */
 const snapHTML=()=>{const d=new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});const body=$('out').innerHTML.replace(/<div class="row">[\s\S]*?<\/div>/g,'');
